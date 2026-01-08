@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>escape game - Elemental Saga (Pause Edition)</title>
+    <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@300;700;900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --main-cyan: #00f2ff;
+            --main-fire: #ff4d00;
+            --main-ice: #e0faff;
+            --main-nature: #a67c52;
+            --main-sea: #0077be;
+            --main-sky: #87ceeb;
+            --bg-dark: #02050a;
+            --main-red: #ff0044;
+            --main-gold: #ffd700;
+        }
+
+        body {
+            margin: 0; padding: 0; overflow: hidden;
+            background-color: var(--bg-dark);
+            color: var(--main-cyan);
+            font-family: 'Exo 2', sans-serif;
+            cursor: default;
+        }
+
+        body::before {
+            content: ""; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: repeating-linear-gradient(0deg, rgba(0,0,0,0.05) 0px, rgba(0,0,0,0.05) 1px, transparent 1px, transparent 2px);
+            pointer-events: none; z-index: 50;
+        }
+
+        .screen {
+            position: fixed; width: 100vw; height: 100vh;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            background: radial-gradient(circle at center, #0a1a2f 0%, #02050a 100%);
+            z-index: 100; transition: background 1s ease;
+        }
+
+        h1 {
+            font-size: 70px; font-weight: 900; margin: 0;
+            text-shadow: 0 0 20px var(--main-cyan);
+            letter-spacing: 15px; transition: 0.8s ease;
+        }
+
+        .stats-panel {
+            font-size: 14px; margin: 20px 0 30px; color: #fff;
+            background: rgba(255,255,255,0.05); padding: 10px 30px;
+            border-left: 4px solid var(--main-cyan);
+            display: flex; align-items: center; gap: 20px;
+        }
+
+        .upgrade-link {
+            color: var(--main-gold);
+            text-decoration: underline;
+            cursor: pointer;
+            font-weight: 700;
+            transition: 0.3s;
+        }
+        .upgrade-link:hover { text-shadow: 0 0 10px var(--main-gold); }
+
+        #upgrade-menu {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.9); z-index: 200;
+            flex-direction: column; justify-content: center; align-items: center;
+        }
+        .upgrade-grid {
+            display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 30px;
+        }
+        .upgrade-card {
+            border: 1px solid var(--main-cyan); background: rgba(0,242,255,0.1);
+            padding: 20px; width: 220px; text-align: center;
+        }
+        .upgrade-card h3 { margin: 0 0 10px 0; font-size: 14px; height: 40px; }
+        .upgrade-card .status { color: var(--main-gold); font-size: 16px; margin-bottom: 15px; font-weight: 700; }
+        .upgrade-card button {
+            background: var(--main-cyan); border: none; padding: 10px; width: 100%;
+            font-family: 'Exo 2'; font-weight: 900; cursor: pointer;
+        }
+        .upgrade-card button:disabled { background: #444; cursor: not-allowed; color: #888; }
+
+        .admin-panel {
+            position: absolute; top: 20px; width: 100%;
+            display: flex; justify-content: center; z-index: 130;
+        }
+
+        .reset-btn {
+            background: transparent; border: 1px solid var(--main-red);
+            color: var(--main-red); padding: 5px 15px; font-family: 'Exo 2', sans-serif;
+            font-size: 10px; letter-spacing: 2px; cursor: pointer; transition: 0.3s; opacity: 0.6;
+        }
+        .reset-btn:hover { background: var(--main-red); color: #fff; opacity: 1; box-shadow: 0 0 15px var(--main-red); }
+
+        .stage-selector { display: flex; gap: 15px; z-index: 110; flex-wrap: wrap; justify-content: center; max-width: 1000px; }
+
+        .stage-box {
+            width: 180px; height: 120px; border: 1px solid var(--main-cyan);
+            background: rgba(0, 242, 255, 0.02); display: flex; flex-direction: column;
+            align-items: center; justify-content: center; cursor: pointer;
+            transition: all 0.4s cubic-bezier(0.165, 0.84, 0.44, 1); position: relative;
+        }
+
+        .stage-box:hover:not(.locked) {
+            background: rgba(255, 255, 255, 0.1); transform: translateY(-8px);
+            box-shadow: 0 10px 30px rgba(0, 242, 255, 0.2);
+        }
+
+        .special-stage { position: absolute; bottom: 40px; left: 40px; z-index: 120; }
+        .stage-box.nature { border-color: var(--main-nature); color: var(--main-nature); width: 180px; height: 80px; background: rgba(166, 124, 82, 0.05); }
+
+        .stage-box.locked { border-color: #333; color: #444; cursor: not-allowed; background: rgba(0,0,0,0.6); }
+        .stage-box.fire { border-color: var(--main-fire); color: var(--main-fire); }
+        .stage-box.ice { border-color: var(--main-ice); color: var(--main-ice); }
+        .stage-box.sea { border-color: var(--main-sea); color: var(--main-sea); }
+        .stage-box.sky { border-color: var(--main-sky); color: var(--main-sky); }
+
+        #game-container { display: none; width: 100%; height: 100%; cursor: none; }
+        #hud {
+            position: absolute; top: 0; left: 0; width: 100%; height: 50px;
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 0 40px; border-bottom: 1px solid rgba(255,255,255,0.1);
+            background: rgba(0,0,0,0.7); backdrop-filter: blur(5px); z-index: 60;
+        }
+        canvas { display: block; }
+        #gameover {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.95); z-index: 500; flex-direction: column;
+            justify-content: center; align-items: center;
+        }
+        .hint { font-size: 12px; color: #444; margin-top: 20px; letter-spacing: 2px; }
+    </style>
+</head>
+<body>
+
+    <div id="menu" class="screen">
+        <div class="admin-panel">
+            <button class="reset-btn" onclick="resetSystemData()">[ SYSTEM RESET / DELETE ALL RECORDS ]</button>
+        </div>
+
+        <div class="special-stage">
+            <div class="stage-box nature" onclick="launch('nature')">
+                <span style="font-size:10px;">STAGE 00</span>
+                <span style="font-size:18px; font-weight:700;">The First Nature</span>
+            </div>
+        </div>
+
+        <h1 id="title">escape game</h1>
+        <div class="stats-panel">
+            <div>SYSTEM DATA: <span id="total-count">0</span> TS</div>
+            <div class="upgrade-link" onclick="toggleUpgrade(true)">[ SYSTEM UPGRADE ]</div>
+        </div>
+
+        <div class="stage-selector">
+            <div class="stage-box" onclick="launch('earth')">
+                <span style="font-size:10px;">STAGE 01</span>
+                <span style="font-size:22px; font-weight:700;">EARTH</span>
+            </div>
+            <div id="fire-btn" class="stage-box fire locked">
+                <span style="font-size:10px;">STAGE 02</span>
+                <span style="font-size:22px; font-weight:700;">FIRE</span>
+                <span id="fire-label" style="font-size:10px;">LOCKED (500)</span>
+            </div>
+            <div id="ice-btn" class="stage-box ice locked">
+                <span style="font-size:10px;">STAGE 03</span>
+                <span style="font-size:22px; font-weight:700;">ICE</span>
+                <span id="ice-label" style="font-size:10px;">LOCKED (1000)</span>
+            </div>
+            <div id="sea-btn" class="stage-box sea locked">
+                <span style="font-size:10px;">STAGE 04</span>
+                <span style="font-size:22px; font-weight:700;">SEA</span>
+                <span id="sea-label" style="font-size:10px;">LOCKED (1500)</span>
+            </div>
+            <div id="sky-btn" class="stage-box sky locked">
+                <span style="font-size:10px;">STAGE 05</span>
+                <span style="font-size:22px; font-weight:700;">SKY</span>
+                <span id="sky-label" style="font-size:10px;">LOCKED (2000)</span>
+            </div>
+        </div>
+        <p class="hint">MOUSE TO CONTROL | [SPACE/ENTER] PAUSE | [R] RESTART</p>
+    </div>
+
+    <div id="upgrade-menu">
+        <h2 style="color:var(--main-gold); letter-spacing:10px;">SYSTEM UPGRADE</h2>
+        <p style="font-size:12px; color:#aaa;">※各アイテムは次のプレイで1度だけ使用され、消費されます。</p>
+        <div style="font-size:20px;">BALANCE: <span id="upgrade-ts-display">0</span> TS</div>
+        
+        <div class="upgrade-grid">
+            <div class="upgrade-card">
+                <h3>EXTRA LIFE +1</h3>
+                <div class="status" id="status-life1">AVAILABLE</div>
+                <button id="btn-life1" onclick="buyUpgrade('life1')">BUY<br>300 TS</button>
+            </div>
+            <div class="upgrade-card">
+                <h3>EXTRA LIFE +2</h3>
+                <div class="status" id="status-life2">AVAILABLE</div>
+                <button id="btn-life2" onclick="buyUpgrade('life2')">BUY<br>500 TS</button>
+            </div>
+            <div class="upgrade-card">
+                <h3>SLOW MOTION (0.8x)</h3>
+                <div class="status" id="status-slow">AVAILABLE</div>
+                <button id="btn-slow" onclick="buyUpgrade('slow')">BUY<br>700 TS</button>
+            </div>
+        </div>
+        
+        <button class="stage-box" style="width:200px; height:50px; margin-top:40px; border-color:white; color:white;" onclick="toggleUpgrade(false)">BACK TO MENU</button>
+    </div>
+
+    <div id="game-container">
+        <div id="hud">
+            <span id="hud-mode">MODE: EARTH</span>
+            <span style="font-size:18px; color:var(--main-red); font-weight:700;">LIFE: <span id="hud-life">1</span></span>
+            <span style="font-size:20px; font-weight:900;">SYNC: <span id="hud-score">0</span></span>
+            <span id="hud-status">SYSTEM_STABLE</span>
+        </div>
+        <canvas id="mainCanvas"></canvas>
+    </div>
+
+    <div id="gameover" class="screen">
+        <h2 id="death-title" style="font-size:50px;">SESSION ENDED</h2>
+        <div style="font-size:24px; margin-bottom:30px;">RECORD: <span id="final-score">0</span></div>
+        <button class="stage-box" style="width:180px; height:50px;" onclick="location.reload()">RE-INITIALIZE</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('mainCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        let totalScore = parseInt(localStorage.getItem('future_elite_total') || 0);
+        let upgrades = JSON.parse(localStorage.getItem('future_elite_upgrades_v2') || '{"life1":false, "life2":false, "slow":false}');
+
+        let currentStage = 'earth';
+        let isRunning = false;
+        let isPaused = false; // ポーズ状態のフラグ
+        let score = 0;
+        let enemies = [];
+        let particles = [];
+        let iceCracks = [];
+        let frame = 0;
+        let player = { x: 0, y: 0, size: 30, lives: 1 };
+        let audioCtx;
+        let sessionBuffs = { slow: false };
+
+        function init() {
+            updateUI();
+            checkUnlocks();
+            window.addEventListener('resize', resize);
+            resize();
+        }
+
+        function updateUI() {
+            document.getElementById('total-count').textContent = totalScore;
+            document.getElementById('upgrade-ts-display').textContent = totalScore;
+            
+            const costs = { life1: 300, life2: 500, slow: 700 };
+            for(let key in upgrades) {
+                const purchased = upgrades[key];
+                const btn = document.getElementById(`btn-${key}`);
+                const status = document.getElementById(`status-${key}`);
+                
+                if(purchased) {
+                    btn.disabled = true;
+                    btn.textContent = "READY";
+                    status.textContent = "ON STANDBY";
+                    status.style.color = "var(--main-cyan)";
+                } else {
+                    btn.disabled = (totalScore < costs[key]);
+                    btn.textContent = "BUY\n" + costs[key] + " TS";
+                    status.textContent = "AVAILABLE";
+                    status.style.color = "var(--main-gold)";
+                }
+            }
+        }
+
+        function toggleUpgrade(show) {
+            document.getElementById('upgrade-menu').style.display = show ? 'flex' : 'none';
+            if(!show) updateUI();
+        }
+
+        function buyUpgrade(type) {
+            const costs = { life1: 300, life2: 500, slow: 700 };
+            if(totalScore >= costs[type] && !upgrades[type]) {
+                totalScore -= costs[type];
+                upgrades[type] = true;
+                saveData();
+                playSfx(1200, 'sine');
+                updateUI();
+            }
+        }
+
+        function saveData() {
+            localStorage.setItem('future_elite_total', totalScore);
+            localStorage.setItem('future_elite_upgrades_v2', JSON.stringify(upgrades));
+        }
+
+        function resetSystemData() {
+            if (confirm("警告: 全記録とアップグレードを初期化します。よろしいですか？")) {
+                localStorage.removeItem('future_elite_total');
+                localStorage.removeItem('future_elite_upgrades_v2');
+                location.reload();
+            }
+        }
+
+        function checkUnlocks() {
+            if (totalScore >= 500) {
+                const f = document.getElementById('fire-btn');
+                f.classList.remove('locked'); f.onclick = () => launch('fire');
+                document.getElementById('fire-label').textContent = "INFERNO";
+            }
+            if (totalScore >= 1000) {
+                const i = document.getElementById('ice-btn');
+                i.classList.remove('locked'); i.onclick = () => launch('ice');
+                document.getElementById('ice-label').textContent = "ABSOLUTE ZERO";
+            }
+            if (totalScore >= 1500) {
+                const s = document.getElementById('sea-btn');
+                s.classList.remove('locked'); s.onclick = () => launch('sea');
+                document.getElementById('sea-label').textContent = "DEEP BLUE";
+            }
+            if (totalScore >= 2000) {
+                const sk = document.getElementById('sky-btn');
+                sk.classList.remove('locked'); sk.onclick = () => launch('sky');
+                document.getElementById('sky-label').textContent = "INFINITE HEAVEN";
+                document.getElementById('title').style.color = 'var(--main-sky)';
+            }
+        }
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            player.y = canvas.height - 80;
+            if (currentStage === 'ice') generateIceCracks();
+        }
+
+        function generateIceCracks() {
+            iceCracks = [];
+            for(let i=0; i<15; i++) {
+                iceCracks.push({ x1: Math.random() * canvas.width, y1: Math.random() * canvas.height, x2: Math.random() * canvas.width, y2: Math.random() * canvas.height, opacity: Math.random() * 0.3 });
+            }
+        }
+
+        function playSfx(f, type='sine') {
+            if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            const o = audioCtx.createOscillator();
+            const g = audioCtx.createGain();
+            o.type = type; o.frequency.setValueAtTime(f, audioCtx.currentTime);
+            g.gain.setValueAtTime(0.05, audioCtx.currentTime); g.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.1);
+            o.connect(g); g.connect(audioCtx.destination);
+            o.start(); o.stop(audioCtx.currentTime + 0.1);
+        }
+
+        // --- 音声生成などは省略せず継承 ---
+        function playDirtWalkSfx() {
+            if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            const bufferSize = audioCtx.sampleRate * 0.08;
+            const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+            const noise = audioCtx.createBufferSource();
+            noise.buffer = buffer;
+            const filter = audioCtx.createBiquadFilter();
+            filter.type = 'lowpass'; filter.frequency.setValueAtTime(500, audioCtx.currentTime);
+            const gain = audioCtx.createGain(); gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+            noise.connect(filter); filter.connect(gain); gain.connect(audioCtx.destination);
+            noise.start();
+        }
+        function playRainDropSfx() {
+            if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            const o = audioCtx.createOscillator();
+            const g = audioCtx.createGain();
+            o.type = 'sine'; o.frequency.setValueAtTime(2000 + Math.random() * 1000, audioCtx.currentTime);
+            o.frequency.exponentialRampToValueAtTime(100, audioCtx.currentTime + 0.05);
+            g.gain.setValueAtTime(0.03, audioCtx.currentTime); g.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.05);
+            o.connect(g); g.connect(audioCtx.destination);
+            o.start(); o.stop(audioCtx.currentTime + 0.05);
+        }
+        function playWindSfx() {
+            if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            const bufferSize = audioCtx.sampleRate * 0.2;
+            const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+            const noise = audioCtx.createBufferSource();
+            noise.buffer = buffer;
+            const filter = audioCtx.createBiquadFilter();
+            filter.type = 'bandpass'; filter.frequency.setValueAtTime(1000, audioCtx.currentTime);
+            filter.frequency.exponentialRampToValueAtTime(3000, audioCtx.currentTime + 0.2);
+            const gain = audioCtx.createGain(); gain.gain.setValueAtTime(0.05, audioCtx.currentTime);
+            gain.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.2);
+            noise.connect(filter); filter.connect(gain); gain.connect(audioCtx.destination);
+            noise.start();
+        }
+
+        class Particle {
+            constructor() {
+                this.x = Math.random() * canvas.width;
+                this.y = (currentStage === 'ice' || currentStage === 'sea' || currentStage === 'sky') ? -10 : canvas.height + 10;
+                this.vy = (currentStage === 'ice' || currentStage === 'sea' || currentStage === 'sky') ? (1 + Math.random()*3) : -(2 + Math.random()*4);
+                this.vx = (Math.random() - 0.5) * 2;
+                this.size = currentStage === 'sky' ? 10 + Math.random()*20 : (currentStage === 'sea' ? 1.5 : Math.random() * 5);
+                this.life = currentStage === 'sky' ? 0.3 : 1;
+                this.color = currentStage === 'nature' ? '166,124,82' : (currentStage === 'fire' ? '255,100,0' : (currentStage === 'ice' ? '200,240,255' : (currentStage === 'sea' ? '100,200,255' : (currentStage === 'sky' ? '255,255,255' : '0,242,255'))));
+            }
+            draw() {
+                ctx.fillStyle = `rgba(${this.color}, ${this.life})`;
+                ctx.beginPath();
+                if(currentStage === 'sky') ctx.arc(this.x, this.y, this.size, 0, Math.PI*2);
+                else if(currentStage === 'ice') ctx.rect(this.x, this.y, this.size, this.size);
+                else ctx.arc(this.x, this.y, this.size, 0, Math.PI*2);
+                ctx.fill();
+                if(!isPaused) { this.y += this.vy; this.x += this.vx; this.life -= (currentStage === 'sky' ? 0.002 : 0.01); }
+            }
+        }
+
+        function launch(stage) {
+            currentStage = stage; isRunning = true; isPaused = false; score = 0; enemies = []; particles = [];
+            player.lives = 1;
+            if(upgrades.life1) player.lives += 1;
+            if(upgrades.life2) player.lives += 2;
+            sessionBuffs.slow = upgrades.slow;
+            upgrades = {"life1":false, "life2":false, "slow":false};
+            saveData();
+            document.getElementById('hud-life').textContent = player.lives;
+            if (stage === 'ice') generateIceCracks();
+            document.getElementById('menu').style.display = 'none';
+            document.getElementById('game-container').style.display = 'block';
+            const modeName = stage === 'nature' ? 'The First Nature' : stage.toUpperCase();
+            document.getElementById('hud-mode').textContent = `MODE: ${modeName}`;
+            document.getElementById('hud-mode').style.color = `var(--main-${stage})`;
+            loop();
+        }
+
+        window.addEventListener('mousemove', (e) => { if(!isPaused) player.x = e.clientX - player.size/2; });
+        
+        window.addEventListener('keydown', (e) => { 
+            // EnterかSpaceで一時停止
+            if ((e.code === 'Enter' || e.code === 'Space') && isRunning) {
+                isPaused = !isPaused;
+                document.getElementById('hud-status').textContent = isPaused ? "SYSTEM_PAUSED" : "SYSTEM_STABLE";
+                if (!isPaused) loop(); // 再開時にループを回す
+                return;
+            }
+            if(e.key.toLowerCase() === 'r' && !isRunning) location.reload(); 
+        });
+
+        function loop() {
+            if (!isRunning) return;
+
+            // 背景描画
+            if (currentStage === 'sky') {
+                let grd = ctx.createLinearGradient(0, 0, 0, canvas.height);
+                grd.addColorStop(0, "#4facfe"); grd.addColorStop(1, "#00f2fe");
+                ctx.fillStyle = grd; ctx.fillRect(0, 0, canvas.width, canvas.height);
+            } else if (currentStage === 'sea') {
+                let grd = ctx.createLinearGradient(0, 0, 0, canvas.height);
+                grd.addColorStop(0, "#001a33"); grd.addColorStop(0.5, "#004d99"); grd.addColorStop(0.51, "#003366"); grd.addColorStop(1, "#000d1a");
+                ctx.fillStyle = grd; ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.strokeStyle = "rgba(255,255,255,0.1)"; ctx.beginPath(); ctx.moveTo(0, canvas.height * 0.5); ctx.lineTo(canvas.width, canvas.height * 0.5); ctx.stroke();
+            } else if (currentStage === 'ice') {
+                ctx.fillStyle = '#05101a'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.strokeStyle = 'rgba(255,255,255,0.1)'; ctx.lineWidth = 2;
+                iceCracks.forEach(c => { ctx.beginPath(); ctx.moveTo(c.x1, c.y1); ctx.lineTo(c.x2, c.y2); ctx.stroke(); });
+            } else if (currentStage === 'nature') {
+                ctx.fillStyle = '#1a140f'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+            } else {
+                ctx.fillStyle = currentStage === 'fire' ? 'rgba(10, 0, 0, 0.4)' : 'rgba(1, 4, 10, 0.4)';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+            }
+
+            // パーティクル
+            if (!isPaused && Math.random() > (currentStage === 'sky' ? 0.4 : 0.6)) particles.push(new Particle());
+            particles.forEach((p, i) => { p.draw(); if(p.life <= 0) particles.splice(i, 1); });
+
+            // 敵生成
+            if (!isPaused) {
+                frame++;
+                let rate = (currentStage === 'ice' || currentStage === 'sea' || currentStage === 'sky') ? 5 : (currentStage === 'fire' ? 6 : 9);
+                if (frame % rate === 0) {
+                    let speedMult = sessionBuffs.slow ? 0.8 : 1.0;
+                    let baseSpeed = (currentStage === 'sky' ? 11 : (currentStage === 'sea' ? 9 : 6));
+                    enemies.push({ x: Math.random() * (canvas.width - 35), y: -50, size: 35, speed: (baseSpeed + (score/25)) * speedMult });
+                }
+            }
+
+            // プレイヤー
+            ctx.fillStyle = `var(--main-${currentStage})`;
+            ctx.shadowBlur = 20; ctx.shadowColor = `var(--main-${currentStage})`;
+            ctx.fillRect(player.x, player.y, player.size, player.size);
+            ctx.shadowBlur = 0;
+
+            // 敵移動と判定
+            enemies.forEach((e, i) => {
+                if(!isPaused) e.y += e.speed;
+                ctx.strokeStyle = `var(--main-${currentStage})`; ctx.strokeRect(e.x, e.y, e.size, e.size);
+                ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.fillRect(e.x, e.y, e.size, e.size);
+                
+                if (!isPaused) {
+                    if (player.x < e.x + e.size && player.x + player.size > e.x && player.y < e.y + e.size && player.y + player.size > e.y) {
+                        player.lives--;
+                        document.getElementById('hud-life').textContent = player.lives;
+                        enemies.splice(i, 1);
+                        playSfx(200, 'sawtooth');
+                        if(player.lives <= 0) end();
+                    }
+                    if (e.y > canvas.height) {
+                        score++; totalScore++; 
+                        document.getElementById('hud-score').textContent = score;
+                        if (currentStage === 'nature') playDirtWalkSfx();
+                        else if (currentStage === 'sea') playRainDropSfx();
+                        else if (currentStage === 'sky') playWindSfx();
+                        else playSfx(currentStage === 'ice' ? 2000 : 800 + score, 'square');
+                        enemies.splice(i, 1);
+                    }
+                }
+            });
+
+            // ポーズ中のオーバーレイ表示
+            if (isPaused) {
+                ctx.fillStyle = 'rgba(0,0,0,0.4)';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.fillStyle = 'white';
+                ctx.font = '900 40px "Exo 2"';
+                ctx.textAlign = 'center';
+                ctx.fillText('PAUSED', canvas.width / 2, canvas.height / 2);
+                ctx.font = '14px "Exo 2"';
+                ctx.fillText('PRESS SPACE OR ENTER TO RESUME', canvas.width / 2, canvas.height / 2 + 40);
+                return; // ポーズ中は次のアニメーションフレームを予約しない（requestAnimationFrameを止める）
+            }
+
+            requestAnimationFrame(loop);
+        }
+
+        function end() {
+            isRunning = false; 
+            localStorage.setItem('future_elite_total', totalScore);
+            document.getElementById('gameover').style.display = 'flex';
+            document.getElementById('final-score').textContent = score;
+            document.getElementById('death-title').style.color = `var(--main-${currentStage})`;
+            if(currentStage === 'sky') document.getElementById('death-title').textContent = "LOST IN ETHER";
+            else if(currentStage === 'sea') document.getElementById('death-title').textContent = "DROWNED IN DATA";
+            else if(currentStage === 'nature') document.getElementById('death-title').textContent = "RETURN TO DUST";
+            else document.getElementById('death-title').textContent = "SESSION ENDED";
+            playSfx(100, 'sawtooth');
+            updateUI();
+            checkUnlocks();
+        }
+        init();
+    </script>
+</body>
+</html>
